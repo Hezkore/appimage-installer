@@ -139,6 +139,13 @@ package(windows) void doInstallationComplete(InstallWindow installWindow) {
 	homeButton.connectClicked(&installWindow.returnToManager);
 	actions.append(homeButton);
 
+	if (installWindow.appImage.appImageType == 2) {
+		auto optimizeButton = Button.newWithLabel(L("button.optimize"));
+		optimizeButton.addCssClass("pill");
+		optimizeButton.connectClicked(&installWindow.showOptimization);
+		actions.append(optimizeButton);
+	}
+
 	launchButton.connectClicked({
 		actions.setSensitive(false);
 		installWindow.actionRevealer.setRevealChild(false);

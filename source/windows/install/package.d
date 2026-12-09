@@ -37,11 +37,13 @@ import gobject.object : ObjectWrap;
 import std.typecons : Yes, No;
 
 import windows.install.helpers;
-import windows.base : AppWindow, ACTION_BTN_WIDTH, ACTION_BTN_HEIGHT, REVEAL_MS, makeLangButton, makeIcon;
+import windows.base : AppWindow, ACTION_BTN_WIDTH, ACTION_BTN_HEIGHT, REVEAL_MS, makeBackButton, makeLangButton, makeIcon;
 import windows.base : CONTENT_REVEAL_DELAY_MS, ACTION_REVEAL_DELAY_MS, logWhenShown;
 import application : App;
 import appimage : AppImage;
 import appimage.signature : SignatureStatus;
+import windows.optimize : buildOptimizeBox;
+import types : InstallMethod;
 import constants : HOST_ARCHITECTURE;
 import lang : L;
 
@@ -630,6 +632,30 @@ class InstallWindow : AppWindow {
 	void returnToManager() {
 		this.app.showManager();
 		this.close();
+	}
+
+	package void showOptimization() {
+		auto successView = this.toolbarView.getContent();
+		Button backButton;
+		void returnToSuccess() {
+			this.toolbarView.setContent(successView);
+			this.headerBar.remove(backButton);
+		}
+
+		backButton = makeBackButton(&returnToSuccess);
+		this.headerBar.packStart(backButton);
+		this.toolbarView.setContent(buildOptimizeBox(
+			this.appImage.appName,
+			this.appImage.installedAppDirectory,
+			this.appImage.sanitizedName,
+			this.appImage.installMethod,
+			this.appImage.appImageType,
+			this,
+			&this.doThreadedWork,
+			() { backButton.setSensitive(false); },
+			() { backButton.setSensitive(true); },
+			(InstallMethod method) { this.appImage.installMethod = method; },
+			&returnToSuccess));
 	}
 
 }
