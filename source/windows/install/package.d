@@ -47,8 +47,7 @@ import lang : L;
 
 // Two-phase flow to verify a file is safe before installing it and showing the app branding
 class InstallWindow : AppWindow {
-	// When set, the close button calls this instead of quitting the application
-	// Used when the manage window holds the install flow in-place
+	// Launching from an install started in the manager returns to the manager.
 	public void delegate() onCloseCallback;
 	private enum int VERIFY_ICON_SIZE = 128;
 	private enum int BANNER_DELAY_MS = 0;
@@ -626,6 +625,11 @@ class InstallWindow : AppWindow {
 
 	private void onInstallationComplete() {
 		doInstallationComplete(this);
+	}
+
+	void returnToManager() {
+		this.app.showManager();
+		this.close();
 	}
 
 }

@@ -1044,15 +1044,7 @@ class ManageWindow : AppWindow {
 		if (updateInfo.length > 0)
 			appImage.pendingUpdateInfo = updateInfo;
 		auto installWindow = new InstallWindow(this.app, appImage);
-		// When the user closes the install window, open a fresh manager
-		installWindow.onCloseCallback = () {
-			installWindow.close();
-			auto nextManage = new ManageWindow(this.app);
-			nextManage.present();
-			nextManage.loadingSpinner.start();
-			nextManage.doThreadedWork(
-				&nextManage.loadWindow, &nextManage.showWindow);
-		};
+		installWindow.onCloseCallback = &installWindow.returnToManager;
 		installWindow.present();
 		installWindow.loadingSpinner.start();
 		installWindow.doThreadedWork(
