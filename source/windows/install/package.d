@@ -37,18 +37,19 @@ import gobject.object : ObjectWrap;
 import std.typecons : Yes, No;
 
 import windows.install.helpers;
-import windows.base : AppWindow, ACTION_BTN_WIDTH, ACTION_BTN_HEIGHT, REVEAL_MS, makeLangButton, makeIcon;
+import windows.base : AppWindow, ACTION_BTN_WIDTH, ACTION_BTN_HEIGHT, REVEAL_MS, makeBackButton, makeLangButton, makeIcon;
 import windows.base : CONTENT_REVEAL_DELAY_MS, ACTION_REVEAL_DELAY_MS, logWhenShown;
 import application : App;
 import appimage : AppImage;
 import appimage.signature : SignatureStatus;
+import windows.optimize : buildOptimizeBox;
+import types : InstallMethod;
 import constants : HOST_ARCHITECTURE;
 import lang : L;
 
 // Two-phase flow to verify a file is safe before installing it and showing the app branding
 class InstallWindow : AppWindow {
-	// When set, the close button calls this instead of quitting the application
-	// Used when the manage window holds the install flow in-place
+	// Launching from an install started in the manager returns to the manager.
 	public void delegate() onCloseCallback;
 	private enum int VERIFY_ICON_SIZE = 128;
 	private enum int BANNER_DELAY_MS = 0;
@@ -626,6 +627,35 @@ class InstallWindow : AppWindow {
 
 	private void onInstallationComplete() {
 		doInstallationComplete(this);
+	}
+
+	void returnToManager() {
+		this.app.showManager();
+		this.close();
+	}
+
+	package void showOptimization() {
+		auto successView = this.toolbarView.getContent();
+		Button backButton;
+		void returnToSuccess() {
+			this.toolbarView.setContent(successView);
+			this.headerBar.remove(backButton);
+		}
+
+		backButton = makeBackButton(&returnToSuccess);
+		this.headerBar.packStart(backButton);
+		this.toolbarView.setContent(buildOptimizeBox(
+			this.appImage.appName,
+			this.appImage.installedAppDirectory,
+			this.appImage.sanitizedName,
+			this.appImage.installMethod,
+			this.appImage.appImageType,
+			this,
+			&this.doThreadedWork,
+			() { backButton.setSensitive(false); },
+			() { backButton.setSensitive(true); },
+			(InstallMethod method) { this.appImage.installMethod = method; },
+			&returnToSuccess));
 	}
 
 }

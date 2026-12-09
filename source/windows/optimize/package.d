@@ -516,8 +516,10 @@ Box buildOptimizeBox(
 				workAppImage.installedAppDirectory = appDirectory;
 			},
 			{
-				onEnableBack();
 				bool success = workAppImage.installedAppDirectory.length > 0;
+				if (success)
+					onMethodChanged(method);
+				onEnableBack();
 
 				// Set description text upfront so the crossfade shows the right content
 				string spaceDescription = L("optimize.result.space");
@@ -532,7 +534,6 @@ Box buildOptimizeBox(
 				timeoutAdd(PRIORITY_DEFAULT,
 				cast(uint) ACTION_DELAY_MS, {
 					if (success) {
-						onMethodChanged(method);
 						statusIcon.setFromIconName("emblem-default-symbolic");
 						statusIcon.removeCssClass("error");
 						statusIcon.addCssClass("success");

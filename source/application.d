@@ -70,8 +70,8 @@ class App : Application {
 				this.parsedArgs.targetDesktopSymlink);
 			break;
 		case AppMode.Manage:
-			this.mainWindow = new ManageWindow(this);
-			break;
+			showManager();
+			return;
 		case AppMode.Update:
 			this.mainWindow = new UpdateWindow(
 				this, this.parsedArgs.targetAppName, this.parsedArgs.targetSanitizedName,
@@ -81,6 +81,15 @@ class App : Application {
 			assert(false, "handled above");
 		}
 
+		showMainWindow();
+	}
+
+	void showManager() {
+		this.mainWindow = new ManageWindow(this);
+		showMainWindow();
+	}
+
+	private void showMainWindow() {
 		this.mainWindow.present();
 		this.mainWindow.loadingSpinner.start();
 		this.mainWindow.doThreadedWork(

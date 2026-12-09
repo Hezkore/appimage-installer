@@ -38,7 +38,7 @@ private enum Layout {
 	valueMaxChars = 48,
 	detailsTopMargin = 8,
 	detailsBottomMargin = 16,
-	closeButtonMarginTop = 32,
+	successActionsMarginTop = 32,
 }
 
 package(windows) Box buildInfoRow(string iconName, string heading,
@@ -130,7 +130,24 @@ package(windows) void doInstallationComplete(InstallWindow installWindow) {
 	launchButton.addCssClass("pill");
 	launchButton.addCssClass("suggested-action");
 
+	auto actions = new Box(Orientation.Horizontal, Layout.rowSpacing);
+	actions.setHalign(Align.Center);
+	actions.setMarginTop(Layout.successActionsMarginTop);
+
+	auto homeButton = Button.newWithLabel(L("install.button.home"));
+	homeButton.addCssClass("pill");
+	homeButton.connectClicked(&installWindow.returnToManager);
+	actions.append(homeButton);
+
+	if (installWindow.appImage.appImageType == 2) {
+		auto optimizeButton = Button.newWithLabel(L("button.optimize"));
+		optimizeButton.addCssClass("pill");
+		optimizeButton.connectClicked(&installWindow.showOptimization);
+		actions.append(optimizeButton);
+	}
+
 	launchButton.connectClicked({
+		actions.setSensitive(false);
 		installWindow.actionRevealer.setRevealChild(false);
 		installWindow.bannerRevealer.setRevealChild(false);
 		timeoutAdd(PRIORITY_DEFAULT, ACTION_TRANSITION_MS, {
@@ -158,9 +175,8 @@ package(windows) void doInstallationComplete(InstallWindow installWindow) {
 		});
 	});
 
-	launchButton.setHalign(Align.Center);
-	launchButton.setMarginTop(Layout.closeButtonMarginTop);
-	installWindow.actionStack.addTitled(launchButton, "done", "Done");
+	actions.append(launchButton);
+	installWindow.actionStack.addTitled(actions, "done", "Done");
 
 	installWindow.installProgressBar.setFraction(1.0);
 
