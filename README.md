@@ -1,14 +1,26 @@
-# AppImage Installer
+<p align="center">
+  <img src="./media/com.hezkore.appimage.installer.svg" alt="AppImage Installer logo" width="128" height="128">
+</p>
 
-A desktop application for Linux that installs [AppImage](https://appimage.org) files and gives them proper desktop integration.\
-Fast and lightweight.
+<h1 align="center">AppImage Installer</h1>
+<p align="center">A desktop installer for <a href="https://appimage.org">AppImage</a> files on Linux.<br>
+Goes great with <a href="https://github.com/Hezkore/appimage-store">AppImage Store</a>!</p>
 
-Simply double-click an AppImage to install it, and your new application appears in your launcher.\
-Right-click any installed application to instantly update or uninstall it.
+<p align="center">
+  <a href="https://www.gtk.org">
+    <img src="https://img.shields.io/badge/Toolkit-GTK%204-4a86cf" alt="GTK 4">
+  </a>
+  <a href="https://appimage.org">
+    <img src="https://img.shields.io/badge/Platform-Linux-ffbc00" alt="Linux">
+  </a>
+  <a href="https://www.buymeacoffee.com/hezkore">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Donate-ffdd00?logo=buymeacoffee&logoColor=white" alt="Donate">
+  </a>
+</p>
 
-No fuss, no hassle, just double-click and go.
-
-[![Donate](https://img.buymeacoffee.com/button-api/?text=Donate%20&emoji=%F0%9F%91%BE&slug=hezkore&button_colour=FFDD00&font_colour=000000&font_family=Inter&outline_colour=000000&coffee_colour=ffffff)](https://www.buymeacoffee.com/hezkore)
+<p align="center">
+  <a href="#install"><b>Download Here!</b></a>
+</p>
 
 ## Why
 
@@ -16,6 +28,12 @@ AppImages come as a single file with no installer.\
 To use one you have to make it executable, decide where to keep it, and create a .desktop entry yourself. Updating means downloading a new file and going through the whole process again.
 
 This application handles all of that for you, making every AppImage behave like a normal installed application.
+
+Fast and lightweight.\
+Simply double-click an AppImage to install it, and your new application appears in your launcher.\
+Right-click any installed application to instantly update or uninstall it.
+
+No fuss, no hassle, just double-click and go.
 
 ## How
 

@@ -1,7 +1,7 @@
 module appimage.install;
 
 import core.atomic : atomicStore;
-import std.algorithm : canFind;
+import std.algorithm : canFind, countUntil, findSplit, map;
 import std.array : join;
 import std.exception : collectException;
 import std.file;
@@ -15,7 +15,8 @@ import appimage : AppImage, pathIsSymlink;
 import appimage.icon : installIconFromDir, installIconFromCachedData;
 import appimage.manifest : Manifest, fileStamp;
 import types : InstallMethod;
-import apputils : xdgDataHome, installBaseDir, installerPath;
+import apputils : xdgDataHome, installBaseDir, installerPath, desktopExecArgument, desktopExecTokens,
+	desktopExecTokenValue;
 import constants : APPLICATIONS_SUBDIR;
 import constants : MANIFEST_FILE_NAME, DESKTOP_SUFFIX, APPIMAGE_EXEC_MODE;
 import lang : translateIn, availableLangs;
@@ -64,17 +65,7 @@ public void reapplyPortableExec(
 			inExecSection = stripped.startsWith("[Desktop Action ") && !isOwnDesktopAction(stripped);
 		}
 		if (inExecSection && stripped.startsWith("Exec=")) {
-			string newLine;
-			if (portableHome || portableConfig) {
-				newLine = "Exec=" ~ buildPortableEnvPrefix(
-					appDirectory, portableHome, portableConfig)
-					~ " " ~ launcherPath;
-			} else if (method == InstallMethod.Extracted) {
-				newLine = "Exec=env APPDIR=" ~ appDirectory ~ " " ~ launcherPath;
-			} else {
-				newLine = "Exec=" ~ launcherPath;
-			}
-			result ~= newLine;
+			result ~= "Exec=" ~ launchCommand(appDirectory, launcherPath, method, portableHome, portableConfig);
 			continue;
 		}
 		result ~= line;
@@ -122,24 +113,14 @@ public void rewriteDesktopForModeSwitch(
 			changed = true;
 			continue;
 		}
-		if (!stripped.startsWith("Exec=") || line.indexOf(oldLauncher) < 0) {
+		string[] tokens = stripped.startsWith("Exec=") ? desktopExecTokens(stripped["Exec=".length .. $]) : [];
+		auto launcherIndex = tokens.map!desktopExecTokenValue.countUntil(oldLauncher);
+		if (launcherIndex < 0) {
 			result ~= line;
 			continue;
 		}
-		auto launcherPos = line.indexOf(oldLauncher);
-		auto launcherEnd = launcherPos + oldLauncher.length;
-		string trailingArgs = launcherEnd < line.length ? line[launcherEnd .. $] : "";
-		string newLine;
-		if (portableHome || portableConfig) {
-			newLine = "Exec=" ~ buildPortableEnvPrefix(
-				appDirectory, portableHome, portableConfig)
-				~ " " ~ newLauncher ~ trailingArgs;
-		} else if (newMethod == InstallMethod.Extracted) {
-			newLine = "Exec=env APPDIR=" ~ appDirectory ~ " " ~ newLauncher ~ trailingArgs;
-		} else {
-			newLine = "Exec=" ~ newLauncher ~ trailingArgs;
-		}
-		result ~= newLine;
+		result ~= "Exec=" ~ launchCommand(appDirectory, newLauncher, newMethod, portableHome, portableConfig)
+			~ argumentsAfter(tokens, launcherIndex);
 		changed = true;
 	}
 	if (!changed) {
@@ -151,6 +132,31 @@ public void rewriteDesktopForModeSwitch(
 	} catch (FileException error) {
 		writeln("rewriteDesktopForModeSwitch: write failed: ", error.msg);
 	}
+}
+
+// Moves every path under oldDir in a desktop file's text to newDir, quoting each Exec argument again as its new path needs
+public string withAppFolderMoved(string desktopText, string oldDir, string newDir) {
+	import std.array : replace;
+
+	string movedArgument(string token) {
+		string value = desktopExecTokenValue(token);
+		return value.indexOf(oldDir) < 0 ? token : desktopExecArgument(value.replace(oldDir, newDir));
+	}
+
+	string[] lines;
+	foreach (line; desktopText.splitLines()) {
+		string stripped = line.strip();
+		lines ~= stripped.startsWith("Exec=")
+			? "Exec=" ~ desktopExecTokens(stripped["Exec=".length .. $]).map!movedArgument.join(" ")
+			: line.replace(oldDir, newDir);
+	}
+	return lines.join("\n") ~ "\n";
+}
+
+unittest {
+	string desktopText = "[Desktop Entry]\nExec=env APPDIR=/apps/x /apps/x/AppRun %U\nTryExec=/apps/x/AppRun\n";
+	assert(withAppFolderMoved(desktopText, "/apps", "/my apps")
+		== "[Desktop Entry]\nExec=env \"APPDIR=/my apps/x\" \"/my apps/x/AppRun\" %U\nTryExec=/my apps/x/AppRun\n");
 }
 
 // Returns the releaseVersion from an existing install manifest, or "" if not installed
@@ -216,52 +222,53 @@ public string portableConfigDir(string appDirectory) {
 	return buildPath(appDirectory, APPLICATIONS_SUBDIR, "portable.config");
 }
 
+// The variables an installed app runs with, as NAME=value, by its install method and portable folders
+private string[] launchEnvironment(
+	string appDirectory, InstallMethod method, bool portableHome, bool portableConfig) {
+	string[] variables;
+	if (method == InstallMethod.Extracted)
+		variables ~= "APPDIR=" ~ appDirectory;
+	if (portableHome) {
+		string portableHomePath = portableHomeDir(appDirectory);
+		variables ~= "HOME=" ~ portableHomePath;
+		variables ~= "XDG_DATA_HOME=" ~ portableHomePath ~ "/.local/share";
+		variables ~= "XDG_CACHE_HOME=" ~ portableHomePath ~ "/.cache";
+		variables ~= "XDG_STATE_HOME=" ~ portableHomePath ~ "/.local/state";
+	}
+	if (portableConfig)
+		variables ~= "XDG_CONFIG_HOME=" ~ portableConfigDir(appDirectory);
+	return variables;
+}
+
+// The Exec value that starts an installed app, without the arguments the app itself takes
+private string launchCommand(string appDirectory, string launcherPath,
+	InstallMethod method, bool portableHome, bool portableConfig) {
+	string[] variables = launchEnvironment(appDirectory, method, portableHome, portableConfig);
+	string[] arguments = (variables.length ? ["env"] ~ variables : []) ~ launcherPath;
+	return arguments.map!desktopExecArgument.join(" ");
+}
+
+// The arguments that follow one argument of an Exec value, as they are written, with a space before them
+private string argumentsAfter(const string[] tokens, size_t index) {
+	return index + 1 < tokens.length ? " " ~ tokens[index + 1 .. $].join(" ") : "";
+}
+
 // Spawns an installed app with the environment the install method requires
 public Pid launchInstalledApp(string launchPath, string appDirectory,
 	InstallMethod method, bool portableHome, bool portableConfig) {
-	bool needsEnv = portableHome || portableConfig
-		|| method == InstallMethod.Extracted;
-	if (!needsEnv)
+	string[] variables = launchEnvironment(appDirectory, method, portableHome, portableConfig);
+	if (!variables.length)
 		return spawnProcess([launchPath]);
+	if (portableHome)
+		collectException(mkdirRecurse(portableHomeDir(appDirectory)));
+	if (portableConfig)
+		collectException(mkdirRecurse(portableConfigDir(appDirectory)));
 	string[string] env = environment.toAA();
-	if (method == InstallMethod.Extracted)
-		env["APPDIR"] = appDirectory;
-	if (portableHome) {
-		string homeDir = portableHomeDir(appDirectory);
-		try {
-			mkdirRecurse(homeDir);
-		} catch (FileException) {
-		}
-		env["HOME"] = homeDir;
-		env["XDG_DATA_HOME"] = homeDir ~ "/.local/share";
-		env["XDG_CACHE_HOME"] = homeDir ~ "/.cache";
-		env["XDG_STATE_HOME"] = homeDir ~ "/.local/state";
-	}
-	if (portableConfig) {
-		string cfgDir = portableConfigDir(appDirectory);
-		try {
-			mkdirRecurse(cfgDir);
-		} catch (FileException) {
-		}
-		env["XDG_CONFIG_HOME"] = cfgDir;
+	foreach (variable; variables) {
+		auto parts = variable.findSplit("=");
+		env[parts[0]] = parts[2];
 	}
 	return spawnProcess([launchPath], env);
-}
-
-// Covers HOME and all XDG dirs that session env may already have set
-private string buildPortableEnvPrefix(
-	string appDirectory, bool portableHome, bool portableConfig) {
-	string prefix = "env";
-	if (portableHome) {
-		string portableHomePath = portableHomeDir(appDirectory);
-		prefix ~= " HOME=" ~ portableHomePath;
-		prefix ~= " XDG_DATA_HOME=" ~ portableHomePath ~ "/.local/share";
-		prefix ~= " XDG_CACHE_HOME=" ~ portableHomePath ~ "/.cache";
-		prefix ~= " XDG_STATE_HOME=" ~ portableHomePath ~ "/.local/state";
-	}
-	if (portableConfig)
-		prefix ~= " XDG_CONFIG_HOME=" ~ portableConfigDir(appDirectory);
-	return prefix;
 }
 
 // Removes everything under appDir except the metadata subdirectory
@@ -477,10 +484,9 @@ public bool refreshDesktopActionNames(string desktopPath) {
 public void writeDesktopFile(
 	AppImage appImage, string desktopFilePath, string appExtractDir,
 	string appRunPath) {
-	// Both modes store portable dirs inside the metadata directory
+	// The app folder as it is once installed, since the file may be written in a staging folder first
 	string baseDir = appExtractDir.length ? appExtractDir : dirName(appRunPath);
-	string portableHomePath = appImage.portableHome ? portableHomeDir(baseDir) : "";
-	string portableConfigPath = appImage.portableConfig ? portableConfigDir(baseDir) : "";
+	string installedDesktopPath = buildPath(baseDir, APPLICATIONS_SUBDIR, baseName(desktopFilePath));
 	string[] outputLines;
 	// True while parsing [Desktop Entry], needed for Icon= and TryExec= rewrites
 	bool inDesktopEntry = false;
@@ -508,20 +514,10 @@ public void writeDesktopFile(
 		}
 
 		if (inExecSection && stripped.startsWith("Exec=")) {
-			// Replace the executable token with the correct launcher, keeping trailing args
-			string afterEquals = stripped[5 .. $];
-			auto spaceIndex = afterEquals.indexOf(' ');
-			string trailingArgs = (spaceIndex != -1) ? afterEquals[spaceIndex .. $] : "";
-			if (portableHomePath.length || portableConfigPath.length) {
-				outputLines ~= "Exec=" ~ buildPortableEnvPrefix(
-					baseDir, appImage.portableHome, appImage.portableConfig)
-					~ " " ~ appRunPath ~ trailingArgs;
-			} else if (appImage.installMethod == InstallMethod.Extracted) {
-				// Explicitly set APPDIR so custom AppRun scripts that detect it via $1 don't break
-				outputLines ~= "Exec=env APPDIR=" ~ appExtractDir ~ " " ~ appRunPath ~ trailingArgs;
-			} else {
-				outputLines ~= "Exec=" ~ appRunPath ~ trailingArgs;
-			}
+			// The app's own program gives way to the launcher, and the arguments after it stay
+			outputLines ~= "Exec=" ~ launchCommand(baseDir, appRunPath, appImage.installMethod,
+				appImage.portableHome, appImage.portableConfig)
+				~ argumentsAfter(desktopExecTokens(stripped["Exec=".length .. $]), 0);
 			continue;
 		}
 
@@ -564,7 +560,8 @@ public void writeDesktopFile(
 		outputLines ~= action.header;
 		outputLines ~= desktopActionNameLines(action.nameKey);
 		// Points at the desktop file inside the app directory so the manager can find the app
-		outputLines ~= "Exec=" ~ installerPath() ~ " " ~ action.flag ~ " " ~ desktopFilePath;
+		outputLines ~= "Exec=" ~ [installerPath(), action.flag, installedDesktopPath]
+			.map!desktopExecArgument.join(" ");
 	}
 
 	try {

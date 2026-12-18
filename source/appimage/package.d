@@ -21,7 +21,7 @@ import gio.file : GioFile = File;
 import gio.types : FileQueryInfoFlags;
 import glib.error : ErrorWrap;
 
-import apputils : readableFileSize;
+import apputils : readableFileSize, desktopExecArgument;
 static import appimage.install;
 static import appimage.icon;
 
@@ -410,7 +410,7 @@ class AppImage {
 				"Name=" ~ this.appName,
 				"GenericName=" ~ this.appGenericName,
 				"Comment=" ~ this.appComment,
-				"Exec=" ~ this.filePath,
+				"Exec=" ~ desktopExecArgument(this.filePath),
 				"Icon=" ~ this.defaultIconName,
 				"Terminal=false",
 				"Categories=Utility;",

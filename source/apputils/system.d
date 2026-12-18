@@ -16,7 +16,97 @@ public string installerLauncherPath() {
 
 // What the installer launcher runs, with %f for the file that was opened
 private string installerLauncherCommand() {
-	return installerPath() ~ " %f";
+	return desktopExecArgument(installerPath()) ~ " %f";
+}
+
+// Writes one argument of a desktop entry Exec value, quoted by the spec when it needs to be
+// Inside quotes " ` $ \ take a backslash, and the value itself doubles every backslash
+public string desktopExecArgument(string argument) {
+	import std.algorithm : any, canFind;
+	import std.array : replace;
+
+	enum string CHARACTERS_NEEDING_QUOTES = " \t\n\"'\\><~|&;$*?#()`";
+	string escaped = argument.replace("%", "%%");
+	if (!escaped.any!(character => CHARACTERS_NEEDING_QUOTES.canFind(character)))
+		return escaped;
+
+	string quoted = `"`;
+	foreach (character; escaped) {
+		if (character == '"' || character == '`' || character == '$')
+			quoted ~= `\\`;
+		else if (character == '\\')
+			quoted ~= `\\\`;
+		quoted ~= character;
+	}
+	return quoted ~ `"`;
+}
+
+// Splits a desktop entry Exec value into its arguments, each written as desktopExecArgument writes one
+// Quotes are found after the string escapes are read, since a quote inside quotes is written as \\"
+public string[] desktopExecTokens(string execValue) {
+	import std.array : replace;
+
+	string command = execValue.replace(`\\`, `\`);
+	string[] tokens;
+	size_t index = 0;
+	while (index < command.length) {
+		if (command[index] == ' ' || command[index] == '\t') {
+			index++;
+			continue;
+		}
+		size_t start = index;
+		bool inQuotes = false;
+		for (; index < command.length; index++) {
+			char character = command[index];
+			if (!inQuotes && (character == ' ' || character == '\t'))
+				break;
+			if (character == '"')
+				inQuotes = !inQuotes;
+			else if (inQuotes && character == '\\' && index + 1 < command.length)
+				index++;
+		}
+		tokens ~= command[start .. index].replace(`\`, `\\`);
+	}
+	return tokens;
+}
+
+// The text that one argument of an Exec value stands for
+public string desktopExecTokenValue(string token) {
+	import std.array : replace;
+
+	string value = token.replace(`\\`, `\`);
+	if (value.length >= 2 && value[0] == '"' && value[$ - 1] == '"') {
+		string unquoted;
+		for (size_t index = 1; index + 1 < value.length; index++) {
+			if (value[index] == '\\' && index + 2 < value.length)
+				index++;
+			unquoted ~= value[index];
+		}
+		value = unquoted;
+	}
+	return value.replace("%%", "%");
+}
+
+unittest {
+	foreach (path; ["/home/user/bin/app", "/home/my user/50% off/a\"b`c$d\\e"]) {
+		string execValue = desktopExecArgument(path) ~ " --flag %U";
+		auto tokens = desktopExecTokens(execValue);
+		assert(tokens.length == 3 && tokens[2] == "%U");
+		assert(desktopExecTokenValue(tokens[0]) == path);
+	}
+	assert(desktopExecArgument("/plain/path") == "/plain/path");
+	assert(desktopExecArgument("/my apps/x") == `"/my apps/x"`);
+	assert(desktopExecArgument(`/a"b`) == `"/a\\"b"`);
+	assert(desktopExecArgument(`/a\b`) == `"/a\\\\b"`);
+	assert(desktopExecArgument("/100%") == "/100%%");
+}
+
+// Writes one argument of a systemd ExecStart line, in quotes with its specifiers and variables escaped
+private string systemdExecArgument(string argument) {
+	import std.array : replace;
+
+	return `"` ~ argument.replace(`\`, `\\`).replace(`"`, `\"`)
+		.replace("%", "%%").replace("$", "$$") ~ `"`;
 }
 
 // True when the default AppImage MIME handler is this installer's desktop file
@@ -139,7 +229,7 @@ private bool writeBgupdateDesktopFile(string desktopDir, out string error) {
 				~ "Type=Application\n"
 				~ localizedDesktopField("Name", "app.name")
 				~ "Icon=" ~ INSTALLER_ICON_NAME ~ "\n"
-				~ "Exec=" ~ installerPath() ~ " --background-update\n"
+				~ "Exec=" ~ desktopExecArgument(installerPath()) ~ " --background-update\n"
 				~ "NoDisplay=true\n");
 	} catch (FileException fileException) {
 		error = fileException.msg;
@@ -241,7 +331,7 @@ public bool writeSystemdServiceFile(
 				~ "\n"
 				~ "[Service]\n"
 				~ "Type=simple\n"
-				~ "ExecStart=" ~ installerPath()
+				~ "ExecStart=" ~ systemdExecArgument(installerPath())
 				~ " --background-update --check-interval "
 				~ to!string(
 					checkIntervalHours)

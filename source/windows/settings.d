@@ -8,7 +8,7 @@ import std.file : exists, isDir, mkdirRecurse, isSymlink, remove,
 import std.path : buildPath, baseName;
 import std.process : execute, ProcessException;
 import std.stdio : writeln;
-import std.string : replace, toStringz;
+import std.string : toStringz;
 import std.typecons : Yes;
 
 import gtk.switch_ : Switch;
@@ -33,6 +33,7 @@ import gtk.types : Align, Justification, Orientation, PolicyType,
 	RevealerTransitionType, SelectionMode;
 
 import glib.error : ErrorWrap;
+import appimage.install : withAppFolderMoved;
 import appimage.manifest : Manifest;
 import apputils : installBaseDir, readConfigGithubToken, writeConfigGithubToken,
 	readConfigInstallDir, writeConfigInstallDir, xdgDataHome,
@@ -122,7 +123,7 @@ private string migrateAppsTo(string oldBase, string newBase) {
 				import std.file : readText, write;
 
 				string content = readText(desktopPath);
-				string patched = replace(content, oldDir, newDir);
+				string patched = withAppFolderMoved(content, oldDir, newDir);
 				if (patched != content)
 					write(desktopPath, patched);
 			} catch (FileException) {

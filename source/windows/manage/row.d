@@ -48,6 +48,7 @@ import appimage.manifest : Manifest;
 import appimage.install : portableHomeDir, portableConfigDir, writeDesktopFile, launchInstalledApp,
 	startDesktopDatabaseUpdate, isUsableDesktopFile;
 import appimage.icon : reinstallIconFromExtractedDir, reinstallIconFromAppImageFile;
+import apputils : desktopExecArgument;
 import constants : CSS_PRIORITY_USER, APPLICATIONS_SUBDIR, DESKTOP_SUFFIX,
 	APPIMAGE_EXEC_MODE;
 import lang : L;
@@ -384,7 +385,7 @@ package AppRowResult buildAppRow(ManageWindow win, ref InstalledApp entry) {
 							"[Desktop Entry]",
 							"Type=Application",
 							"Name=" ~ syntheticApp.appName,
-							"Exec=" ~ appRunPath,
+							"Exec=" ~ desktopExecArgument(appRunPath),
 							"Icon=" ~ syntheticApp.installedIconName,
 							"Terminal=false",
 							"Categories=Utility;",
